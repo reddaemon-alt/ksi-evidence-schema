@@ -1,0 +1,115 @@
+# Scenarios for checks/ksi-piy-giv.yaml.
+#
+# pass_when, in short: every resource in the cloud API but not in IaC state,
+# and every resource in IaC state but not in the cloud API, is covered by a
+# change record approved for a window that includes collected_at.
+
+check: checks/ksi-piy-giv.yaml
+collected_at: "2026-11-01T06:00:00Z"
+
+cases:
+  # ---- true ----------------------------------------------------------------
+
+  - name: inventories agree
+    why: The symmetric difference is empty.
+    expect: true
+    rationale_contains: "Cloud API and IaC state agree on all 2 resources. 0 differences are explained"
+    response:
+      cloud_api: {resources: [{id: vpc-1, type: network}, {id: i-1, type: compute_instance}]}
+      iac_state: {resources: [{id: vpc-1, type: network}, {id: i-1, type: compute_instance}]}
+      change_records: []
+
+  - name: difference covered by a current approved change
+    why: The approval window includes collected_at.
+    expect: true
+    rationale_contains: "1 differences are explained by approved change records"
+    response:
+      cloud_api: {resources: [{id: vpc-1, type: network}, {id: bkt-new, type: storage_bucket}]}
+      iac_state: {resources: [{id: vpc-1, type: network}]}
+      change_records:
+        - {id: CHG-1, status: approved, resource_ids: [bkt-new], window_start: "2026-10-31T00:00:00Z", window_end: "2026-11-02T00:00:00Z"}
+
+  # ---- false ---------------------------------------------------------------
+
+  - name: unexplained resources in the cloud only
+    why: Drift with no change record.
+    expect: false
+    rationale_contains: "Cloud API reports 2 compute instances not present in IaC state"
+    response:
+      cloud_api: {resources: [{id: vpc-1, type: network}, {id: i-8, type: compute_instance}, {id: i-9, type: compute_instance}]}
+      iac_state: {resources: [{id: vpc-1, type: network}]}
+      change_records: []
+
+  - name: resource declared in IaC but missing from the cloud
+    why: Drift runs both ways.
+    expect: false
+    rationale_contains: "IaC state declares 1 database not reported by the cloud API"
+    response:
+      cloud_api: {resources: [{id: vpc-1, type: network}]}
+      iac_state: {resources: [{id: vpc-1, type: network}, {id: db-1, type: database}]}
+      change_records: []
+
+  - name: approval whose window has closed
+    why: An expired approval explains nothing.
+    expect: false
+    rationale_contains: "Cloud API reports 1 storage bucket not present in IaC state"
+    response:
+      cloud_api: {resources: [{id: vpc-1, type: network}, {id: bkt-new, type: storage_bucket}]}
+      iac_state: {resources: [{id: vpc-1, type: network}]}
+      change_records:
+        - {id: CHG-1, status: approved, resource_ids: [bkt-new], window_start: "2026-10-01T00:00:00Z", window_end: "2026-10-08T00:00:00Z"}
+
+  - name: approval whose window has not opened
+    why: A future approval does not cover today's drift.
+    expect: false
+    rationale_contains: "Cloud API reports 1 storage bucket"
+    response:
+      cloud_api: {resources: [{id: vpc-1, type: network}, {id: bkt-new, type: storage_bucket}]}
+      iac_state: {resources: [{id: vpc-1, type: network}]}
+      change_records:
+        - {id: CHG-1, status: approved, resource_ids: [bkt-new], window_start: "2026-11-05T00:00:00Z", window_end: "2026-11-06T00:00:00Z"}
+
+  - name: change record not yet approved
+    why: Only approved records explain differences.
+    expect: false
+    rationale_contains: "Cloud API reports 1 storage bucket"
+    response:
+      cloud_api: {resources: [{id: vpc-1, type: network}, {id: bkt-new, type: storage_bucket}]}
+      iac_state: {resources: [{id: vpc-1, type: network}]}
+      change_records:
+        - {id: CHG-1, status: pending, resource_ids: [bkt-new], window_start: "2026-10-31T00:00:00Z", window_end: "2026-11-02T00:00:00Z"}
+
+  # ---- null ----------------------------------------------------------------
+
+  - name: both inventories empty
+    why: Nothing to compare is null, never a vacuous pass.
+    expect: null
+    rationale_contains: "Cloud API and IaC state both returned zero resources"
+    response:
+      cloud_api: {resources: []}
+      iac_state: {resources: []}
+      change_records: []
+
+  - name: IaC state section missing
+    why: An inventory that could not be retrieved must not read as an empty one, which would flag every cloud resource as drift.
+    expect: null
+    rationale_contains: "Response from asset-inventory has no iac_state"
+    response:
+      cloud_api: {resources: [{id: vpc-1, type: network}]}
+      change_records: []
+
+  - name: approved change missing its window
+    why: Without a window the approval cannot be tested against collected_at.
+    expect: null
+    rationale_contains: "Change record CHG-1 has no window_end"
+    response:
+      cloud_api: {resources: [{id: vpc-1, type: network}]}
+      iac_state: {resources: [{id: vpc-1, type: network}]}
+      change_records:
+        - {id: CHG-1, status: approved, resource_ids: [vpc-1], window_start: "2026-10-31T00:00:00Z"}
+
+  - name: inventory service unavailable
+    why: Collection failure is always null.
+    expect: null
+    rationale_contains: "Inventory diff job failed: cloud API rate limited"
+    fetch_error: "Inventory diff job failed: cloud API rate limited"

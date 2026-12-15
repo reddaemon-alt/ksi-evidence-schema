@@ -6,6 +6,7 @@
   "source": {
     "system": "config-evaluation",
     "query": "GET /targets?in_scope=true ; GET /evaluation-runs?since=-24h ; GET /iac/applies?since=-24h ; assert every in-scope target has a completed evaluation in the window and every apply's plan was evaluated before it was applied",
+    "artifact_uri": "https://evidence.example.internal/ksi/mla-evc/2026-11-01T0600Z.json",
     "artifact_sha256": "387151a8ccc1bf7bd2aaddd0cf78488b8252aa22d53743cd42b0a021b2fc25e3"
   },
   "collected_at": "2026-11-01T06:00:00Z",

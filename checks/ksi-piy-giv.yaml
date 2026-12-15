@@ -2,7 +2,8 @@
 #
 # Rationale placeholders filled by the evaluation step:
 #   resource_count    distinct resource ids across both inventories
-#   explained_count   differences covered by an approved change record
+#   explained_count   differences covered by a change record approved for
+#                     collected_at
 #   drift_summary     unexplained differences grouped by side and resource
 #                     type, for example "Cloud API reports 11 compute
 #                     instances not present in IaC state"
@@ -30,19 +31,24 @@ evaluate:
     - name: iac_resources
       jsonpath: "$.iac_state.resources[*]"
       description: Every resource declared in IaC state for the same boundary, each with an id and a type.
-    - name: approved_resource_ids
-      jsonpath: "$.change_records[?(@.status == 'approved')].resource_ids[*]"
-      description: Resource ids named by change records in approved status whose window covers collected_at.
-  # Plain English: passes only if the cloud API and IaC state list the same resources, apart from differences covered by an approved change record.
+    - name: approved_changes
+      jsonpath: "$.change_records[?(@.status == 'approved')]"
+      description: >-
+        Every change record in approved status, each with resource_ids (the
+        resources it covers) and window_start and window_end (RFC 3339 UTC,
+        the period the change is approved for).
+  # Plain English: passes only if the cloud API and IaC state list the same resources, apart from differences covered by a change record approved for right now.
   pass_when: >-
     Let D be the symmetric difference between the set of ids in
-    cloud_resources and the set of ids in iac_resources. The rule holds when
-    every id in D is also in approved_resource_ids. Equal sets pass with an
-    empty D.
+    cloud_resources and the set of ids in iac_resources. Let A be the
+    resource_ids of every record in approved_changes whose window_start is at
+    or before collected_at and whose window_end is at or after it. The rule
+    holds when every id in D is also in A. Equal sets pass with an empty D.
+    An approval whose window has closed or not yet opened explains nothing.
   null_when: >-
     The fetch errors or exceeds collect.timeout, either inventory cannot be
-    retrieved, the response is not the expected shape, or both inventories
-    are empty.
+    retrieved, the response is not the expected shape, both inventories are
+    empty, or an approved change record is missing its window.
 
 rationale:
   pass: "Cloud API and IaC state agree on all {resource_count} resources. {explained_count} differences are explained by approved change records."

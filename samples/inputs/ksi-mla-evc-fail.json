@@ -1,0 +1,92 @@
+{
+  "check": "checks/ksi-mla-evc.yaml",
+  "collected_at": "2026-11-01T06:00:00Z",
+  "response": {
+    "targets": [
+      {
+        "id": "stack/network-core",
+        "kind": "iac_stack",
+        "in_scope": true
+      },
+      {
+        "id": "stack/app-platform",
+        "kind": "iac_stack",
+        "in_scope": true
+      },
+      {
+        "id": "stack/data-services",
+        "kind": "iac_stack",
+        "in_scope": true
+      },
+      {
+        "id": "account/prod-workloads",
+        "kind": "cloud_account",
+        "in_scope": true
+      },
+      {
+        "id": "account/prod-security",
+        "kind": "cloud_account",
+        "in_scope": true
+      }
+    ],
+    "evaluation_runs": [
+      {
+        "id": "run-101",
+        "target_id": "stack/network-core",
+        "status": "completed",
+        "completed_at": "2026-10-31T14:02:11Z",
+        "rules_evaluated": 184,
+        "plan_id": "plan-7701"
+      },
+      {
+        "id": "run-104",
+        "target_id": "stack/app-platform",
+        "status": "completed",
+        "completed_at": "2026-10-31T22:47:30Z",
+        "rules_evaluated": 211,
+        "plan_id": "plan-7704"
+      },
+      {
+        "id": "run-105",
+        "target_id": "stack/data-services",
+        "status": "completed",
+        "completed_at": "2026-11-01T03:15:02Z",
+        "rules_evaluated": 167
+      },
+      {
+        "id": "run-106",
+        "target_id": "account/prod-workloads",
+        "status": "completed",
+        "completed_at": "2026-11-01T04:00:40Z",
+        "rules_evaluated": 342
+      },
+      {
+        "id": "run-107",
+        "target_id": "account/prod-security",
+        "status": "completed",
+        "completed_at": "2026-11-01T04:01:05Z",
+        "rules_evaluated": 298
+      }
+    ],
+    "applies": [
+      {
+        "id": "apply-501",
+        "stack_id": "stack/network-core",
+        "plan_id": "plan-7701",
+        "applied_at": "2026-10-31T14:10:00Z"
+      },
+      {
+        "id": "apply-503",
+        "stack_id": "stack/app-platform",
+        "plan_id": "plan-7704",
+        "applied_at": "2026-10-31T23:05:12Z"
+      },
+      {
+        "id": "apply-507",
+        "stack_id": "stack/network-core",
+        "plan_id": "plan-7712",
+        "applied_at": "2026-11-01T02:41:57Z"
+      }
+    ]
+  }
+}

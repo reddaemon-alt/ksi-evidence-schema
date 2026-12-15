@@ -1,0 +1,51 @@
+{
+  "check": "checks/ksi-iam-apm.yaml",
+  "collected_at": "2026-11-01T06:00:00Z",
+  "response": {
+    "policies": [
+      {
+        "id": "pol-01",
+        "name": "workforce-default",
+        "in_scope": true,
+        "permitted_methods": [
+          "fido2",
+          "piv"
+        ]
+      },
+      {
+        "id": "pol-02",
+        "name": "privileged-admin",
+        "in_scope": true,
+        "permitted_methods": [
+          "piv"
+        ]
+      },
+      {
+        "id": "pol-03",
+        "name": "break-glass",
+        "in_scope": true,
+        "permitted_methods": [
+          "fido2"
+        ]
+      },
+      {
+        "id": "pol-04",
+        "name": "service-desk",
+        "in_scope": true,
+        "permitted_methods": [
+          "fido2",
+          "piv"
+        ]
+      },
+      {
+        "id": "pol-05",
+        "name": "legacy-test-tenant",
+        "in_scope": false,
+        "permitted_methods": [
+          "password",
+          "sms"
+        ]
+      }
+    ]
+  }
+}

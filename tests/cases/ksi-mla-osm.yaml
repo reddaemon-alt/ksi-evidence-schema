@@ -1,0 +1,100 @@
+# Scenarios for checks/ksi-mla-osm.yaml.
+#
+# pass_when, in short: every in-scope log source sent at least one event in
+# the window, and the log store reports immutability_enabled exactly true.
+
+check: checks/ksi-mla-osm.yaml
+collected_at: "2026-11-01T06:00:00Z"
+
+cases:
+  # ---- true ----------------------------------------------------------------
+
+  - name: every in-scope source reporting and log store immutable
+    why: Both parts of the rule hold.
+    expect: true
+    rationale_contains: "All 2 in-scope log sources emitted events in the last 24h and the log store reports immutability enabled"
+    response:
+      in_scope_sources: [cloudtrail, idp-audit]
+      results:
+        - {sourcetype: cloudtrail, count: 18234}
+        - {sourcetype: idp-audit, count: 912}
+      log_store: {immutability_enabled: true}
+
+  - name: extra source not in scope does not matter
+    why: The rule compares in-scope sources only; new sources do not fail the check (too-tight trap).
+    expect: true
+    rationale_contains: "All 1 in-scope log sources"
+    response:
+      in_scope_sources: [cloudtrail]
+      results:
+        - {sourcetype: cloudtrail, count: 18234}
+        - {sourcetype: new-app-logs, count: 40}
+      log_store: {immutability_enabled: true}
+
+  # ---- false ---------------------------------------------------------------
+
+  - name: in-scope source silent for the window
+    why: A source returned with zero events has not reported.
+    expect: false
+    rationale_contains: "1 of 2 in-scope log sources emitted no events in the last 24h (idp-audit)"
+    response:
+      in_scope_sources: [cloudtrail, idp-audit]
+      results:
+        - {sourcetype: cloudtrail, count: 18234}
+        - {sourcetype: idp-audit, count: 0}
+      log_store: {immutability_enabled: true}
+
+  - name: log store not immutable
+    why: Centralized but not tamper-resistant.
+    expect: false
+    rationale_contains: "The log store reports immutability disabled"
+    response:
+      in_scope_sources: [cloudtrail]
+      results:
+        - {sourcetype: cloudtrail, count: 18234}
+      log_store: {immutability_enabled: false}
+
+  - name: immutability reported as a string
+    why: The rule requires exactly true; "true" as text is not the setting the rule asks for.
+    expect: false
+    rationale_contains: "immutability disabled"
+    response:
+      in_scope_sources: [cloudtrail]
+      results:
+        - {sourcetype: cloudtrail, count: 18234}
+      log_store: {immutability_enabled: "true"}
+
+  # ---- null ----------------------------------------------------------------
+
+  - name: no in-scope sources
+    why: An empty scope is null, never a vacuous pass.
+    expect: null
+    rationale_contains: "Asset inventory returned zero in-scope log sources"
+    response:
+      in_scope_sources: []
+      results: []
+      log_store: {immutability_enabled: true}
+
+  - name: immutability setting absent
+    why: The settings call returned nothing for the setting.
+    expect: null
+    rationale_contains: "Log store did not report its immutability setting"
+    response:
+      in_scope_sources: [cloudtrail]
+      results:
+        - {sourcetype: cloudtrail, count: 18234}
+      log_store: {}
+
+  - name: search response without results
+    why: Not the expected shape; this must not read as every source silent.
+    expect: null
+    rationale_contains: "Response from siem has no results"
+    response:
+      in_scope_sources: [cloudtrail]
+      log_store: {immutability_enabled: true}
+
+  - name: SIEM unavailable
+    why: Collection failure is always null.
+    expect: null
+    rationale_contains: "SIEM search API returned HTTP 503"
+    fetch_error: "SIEM search API returned HTTP 503 for the full collection window"

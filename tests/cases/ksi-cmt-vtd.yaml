@@ -1,0 +1,169 @@
+# Scenarios for checks/ksi-cmt-vtd.yaml.
+#
+# pass_when, in short: for every production deployment in the window (7d):
+# (1) it ran through the pipeline; (2) it had an automatic pre-deploy
+# validation that ran tests before deploy, and the latest one passed; and
+# (3) it had an automatic post-deploy validation that ran tests after deploy.
+
+check: checks/ksi-cmt-vtd.yaml
+collected_at: "2026-11-01T06:00:00Z"
+
+cases:
+  # ---- true ----------------------------------------------------------------
+
+  - name: deployment validated before and after
+    why: All three clauses hold.
+    expect: true
+    rationale_contains: "All 1 production deployments in the last 7d ran through the pipeline"
+    response:
+      deployments:
+        - {id: dep-1, service: billing, environment: production, triggered_by: pipeline, deployed_at: "2026-10-31T10:00:00Z"}
+      validations:
+        - {id: val-1, deployment_id: dep-1, stage: pre_deploy, trigger: automatic, status: passed, tests_run: 400, completed_at: "2026-10-31T09:40:00Z"}
+        - {id: val-2, deployment_id: dep-1, stage: post_deploy, trigger: automatic, status: passed, tests_run: 30, completed_at: "2026-10-31T10:10:00Z"}
+
+  - name: failed pre-deploy validation fixed and rerun before deploy
+    why: Clause (2) looks at the latest pre-deploy result before deploy.
+    expect: true
+    rationale_contains: "All 1 production deployments"
+    response:
+      deployments:
+        - {id: dep-1, service: billing, environment: production, triggered_by: pipeline, deployed_at: "2026-10-31T10:00:00Z"}
+      validations:
+        - {id: val-1, deployment_id: dep-1, stage: pre_deploy, trigger: automatic, status: failed, tests_run: 400, completed_at: "2026-10-31T09:00:00Z"}
+        - {id: val-2, deployment_id: dep-1, stage: pre_deploy, trigger: automatic, status: passed, tests_run: 400, completed_at: "2026-10-31T09:40:00Z"}
+        - {id: val-3, deployment_id: dep-1, stage: post_deploy, trigger: automatic, status: passed, tests_run: 30, completed_at: "2026-10-31T10:10:00Z"}
+
+  - name: failed post-deploy validation still counts as validated
+    why: Clause (3) requires the stage to run and report; acting on a failure is out of scope.
+    expect: true
+    rationale_contains: "All 1 production deployments"
+    response:
+      deployments:
+        - {id: dep-1, service: billing, environment: production, triggered_by: pipeline, deployed_at: "2026-10-31T10:00:00Z"}
+      validations:
+        - {id: val-1, deployment_id: dep-1, stage: pre_deploy, trigger: automatic, status: passed, tests_run: 400, completed_at: "2026-10-31T09:40:00Z"}
+        - {id: val-2, deployment_id: dep-1, stage: post_deploy, trigger: automatic, status: failed, tests_run: 30, completed_at: "2026-10-31T10:10:00Z"}
+
+  - name: manual staging deployment is ignored
+    why: Only production deployments are in scope.
+    expect: true
+    rationale_contains: "All 1 production deployments"
+    response:
+      deployments:
+        - {id: dep-1, service: billing, environment: production, triggered_by: pipeline, deployed_at: "2026-10-31T10:00:00Z"}
+        - {id: dep-2, service: billing, environment: staging, triggered_by: manual, deployed_at: "2026-10-31T11:00:00Z"}
+      validations:
+        - {id: val-1, deployment_id: dep-1, stage: pre_deploy, trigger: automatic, status: passed, tests_run: 400, completed_at: "2026-10-31T09:40:00Z"}
+        - {id: val-2, deployment_id: dep-1, stage: post_deploy, trigger: automatic, status: passed, tests_run: 30, completed_at: "2026-10-31T10:10:00Z"}
+
+  # ---- false ---------------------------------------------------------------
+
+  - name: deployment made outside the pipeline
+    why: Clause (1).
+    expect: false
+    rationale_contains: "Gaps in 1 of 1 production deployments in the last 7d: dep-1 (billing) was deployed outside the pipeline"
+    response:
+      deployments:
+        - {id: dep-1, service: billing, environment: production, triggered_by: console, deployed_at: "2026-10-31T10:00:00Z"}
+      validations:
+        - {id: val-1, deployment_id: dep-1, stage: pre_deploy, trigger: automatic, status: passed, tests_run: 400, completed_at: "2026-10-31T09:40:00Z"}
+        - {id: val-2, deployment_id: dep-1, stage: post_deploy, trigger: automatic, status: passed, tests_run: 30, completed_at: "2026-10-31T10:10:00Z"}
+
+  - name: deployed past a failed pre-deploy validation
+    why: Clause (2). Validation that does not gate the change is not validation.
+    expect: false
+    rationale_contains: "dep-1 (billing) proceeded after a failed pre-deploy validation"
+    response:
+      deployments:
+        - {id: dep-1, service: billing, environment: production, triggered_by: pipeline, deployed_at: "2026-10-31T10:00:00Z"}
+      validations:
+        - {id: val-1, deployment_id: dep-1, stage: pre_deploy, trigger: automatic, status: failed, tests_run: 400, completed_at: "2026-10-31T09:40:00Z"}
+        - {id: val-2, deployment_id: dep-1, stage: post_deploy, trigger: automatic, status: passed, tests_run: 30, completed_at: "2026-10-31T10:10:00Z"}
+
+  - name: pre-deploy validation started by hand
+    why: Clause (2) requires automation; a manual run does not count.
+    expect: false
+    rationale_contains: "dep-1 (billing) had no automated pre-deploy validation"
+    response:
+      deployments:
+        - {id: dep-1, service: billing, environment: production, triggered_by: pipeline, deployed_at: "2026-10-31T10:00:00Z"}
+      validations:
+        - {id: val-1, deployment_id: dep-1, stage: pre_deploy, trigger: manual, status: passed, tests_run: 400, completed_at: "2026-10-31T09:40:00Z"}
+        - {id: val-2, deployment_id: dep-1, stage: post_deploy, trigger: automatic, status: passed, tests_run: 30, completed_at: "2026-10-31T10:10:00Z"}
+
+  - name: pre-deploy validation that ran no tests
+    why: A run with zero tests is not testing (too-loose trap).
+    expect: false
+    rationale_contains: "had no automated pre-deploy validation"
+    response:
+      deployments:
+        - {id: dep-1, service: billing, environment: production, triggered_by: pipeline, deployed_at: "2026-10-31T10:00:00Z"}
+      validations:
+        - {id: val-1, deployment_id: dep-1, stage: pre_deploy, trigger: automatic, status: passed, tests_run: 0, completed_at: "2026-10-31T09:40:00Z"}
+        - {id: val-2, deployment_id: dep-1, stage: post_deploy, trigger: automatic, status: passed, tests_run: 30, completed_at: "2026-10-31T10:10:00Z"}
+
+  - name: post-deploy validation missing
+    why: Clause (3).
+    expect: false
+    rationale_contains: "dep-1 (billing) had no automated post-deploy validation"
+    response:
+      deployments:
+        - {id: dep-1, service: billing, environment: production, triggered_by: pipeline, deployed_at: "2026-10-31T10:00:00Z"}
+      validations:
+        - {id: val-1, deployment_id: dep-1, stage: pre_deploy, trigger: automatic, status: passed, tests_run: 400, completed_at: "2026-10-31T09:40:00Z"}
+
+  - name: 'post-deploy validation finished before the deployment'
+    why: Clause (3) requires the run to complete at or after deployed_at.
+    expect: false
+    rationale_contains: "had no automated post-deploy validation"
+    response:
+      deployments:
+        - {id: dep-1, service: billing, environment: production, triggered_by: pipeline, deployed_at: "2026-10-31T10:00:00Z"}
+      validations:
+        - {id: val-1, deployment_id: dep-1, stage: pre_deploy, trigger: automatic, status: passed, tests_run: 400, completed_at: "2026-10-31T09:40:00Z"}
+        - {id: val-2, deployment_id: dep-1, stage: post_deploy, trigger: automatic, status: passed, tests_run: 30, completed_at: "2026-10-31T09:50:00Z"}
+
+  - name: one deployment with two gaps
+    why: Every gap is named.
+    expect: false
+    rationale_contains: "dep-1 (billing) was deployed outside the pipeline and had no automated post-deploy validation"
+    response:
+      deployments:
+        - {id: dep-1, service: billing, environment: production, triggered_by: console, deployed_at: "2026-10-31T10:00:00Z"}
+      validations:
+        - {id: val-1, deployment_id: dep-1, stage: pre_deploy, trigger: automatic, status: passed, tests_run: 400, completed_at: "2026-10-31T09:40:00Z"}
+
+  # ---- null ----------------------------------------------------------------
+
+  - name: no production deployments in the window
+    why: Nothing shows the automation ran; null, never a vacuous pass.
+    expect: null
+    rationale_contains: "No production deployments in the last 7d; automated validation could not be observed"
+    response:
+      deployments:
+        - {id: dep-0, service: billing, environment: production, triggered_by: pipeline, deployed_at: "2026-10-20T10:00:00Z"}
+      validations: []
+
+  - name: deployment missing its timestamp
+    why: Without deployed_at the window and the before/after order cannot be applied.
+    expect: null
+    rationale_contains: "Deployment dep-1 has no deployed_at"
+    response:
+      deployments:
+        - {id: dep-1, service: billing, environment: production, triggered_by: pipeline}
+      validations: []
+
+  - name: response without a validations section
+    why: Not the expected shape; this must not read as every deployment unvalidated.
+    expect: null
+    rationale_contains: "Response from deployment-pipeline has no validations"
+    response:
+      deployments:
+        - {id: dep-1, service: billing, environment: production, triggered_by: pipeline, deployed_at: "2026-10-31T10:00:00Z"}
+
+  - name: pipeline API unavailable
+    why: Collection failure is always null.
+    expect: null
+    rationale_contains: "Deployment pipeline API returned HTTP 502"
+    fetch_error: "Deployment pipeline API returned HTTP 502"

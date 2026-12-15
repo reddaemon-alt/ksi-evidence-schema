@@ -1,0 +1,135 @@
+{
+  "check": "checks/ksi-cmt-vtd.yaml",
+  "collected_at": "2026-11-01T06:00:00Z",
+  "response": {
+    "deployments": [
+      {
+        "id": "dep-901",
+        "service": "api-gateway",
+        "environment": "production",
+        "triggered_by": "pipeline",
+        "deployed_at": "2026-10-26T15:12:40Z"
+      },
+      {
+        "id": "dep-902",
+        "service": "billing",
+        "environment": "production",
+        "triggered_by": "pipeline",
+        "deployed_at": "2026-10-28T09:03:55Z"
+      },
+      {
+        "id": "dep-903",
+        "service": "api-gateway",
+        "environment": "production",
+        "triggered_by": "pipeline",
+        "deployed_at": "2026-10-30T02:48:11Z"
+      },
+      {
+        "id": "dep-904",
+        "service": "web-frontend",
+        "environment": "production",
+        "triggered_by": "pipeline",
+        "deployed_at": "2026-10-31T00:20:06Z"
+      },
+      {
+        "id": "dep-905",
+        "service": "billing",
+        "environment": "production",
+        "triggered_by": "pipeline",
+        "deployed_at": "2026-11-01T01:02:29Z"
+      }
+    ],
+    "validations": [
+      {
+        "id": "val-1a",
+        "deployment_id": "dep-901",
+        "stage": "pre_deploy",
+        "trigger": "automatic",
+        "status": "passed",
+        "tests_run": 412,
+        "completed_at": "2026-10-26T14:41:02Z"
+      },
+      {
+        "id": "val-1b",
+        "deployment_id": "dep-901",
+        "stage": "post_deploy",
+        "trigger": "automatic",
+        "status": "passed",
+        "tests_run": 38,
+        "completed_at": "2026-10-26T15:24:18Z"
+      },
+      {
+        "id": "val-2a",
+        "deployment_id": "dep-902",
+        "stage": "pre_deploy",
+        "trigger": "automatic",
+        "status": "passed",
+        "tests_run": 412,
+        "completed_at": "2026-10-28T08:37:20Z"
+      },
+      {
+        "id": "val-2b",
+        "deployment_id": "dep-902",
+        "stage": "post_deploy",
+        "trigger": "automatic",
+        "status": "passed",
+        "tests_run": 38,
+        "completed_at": "2026-10-28T09:15:47Z"
+      },
+      {
+        "id": "val-3a",
+        "deployment_id": "dep-903",
+        "stage": "pre_deploy",
+        "trigger": "automatic",
+        "status": "passed",
+        "tests_run": 412,
+        "completed_at": "2026-10-30T02:20:09Z"
+      },
+      {
+        "id": "val-3b",
+        "deployment_id": "dep-903",
+        "stage": "post_deploy",
+        "trigger": "automatic",
+        "status": "passed",
+        "tests_run": 38,
+        "completed_at": "2026-10-30T03:00:33Z"
+      },
+      {
+        "id": "val-4a",
+        "deployment_id": "dep-904",
+        "stage": "pre_deploy",
+        "trigger": "automatic",
+        "status": "passed",
+        "tests_run": 412,
+        "completed_at": "2026-10-30T23:51:44Z"
+      },
+      {
+        "id": "val-4b",
+        "deployment_id": "dep-904",
+        "stage": "post_deploy",
+        "trigger": "automatic",
+        "status": "passed",
+        "tests_run": 38,
+        "completed_at": "2026-10-31T00:31:52Z"
+      },
+      {
+        "id": "val-5a",
+        "deployment_id": "dep-905",
+        "stage": "pre_deploy",
+        "trigger": "automatic",
+        "status": "passed",
+        "tests_run": 412,
+        "completed_at": "2026-11-01T00:35:15Z"
+      },
+      {
+        "id": "val-5b",
+        "deployment_id": "dep-905",
+        "stage": "post_deploy",
+        "trigger": "automatic",
+        "status": "passed",
+        "tests_run": 38,
+        "completed_at": "2026-11-01T01:14:03Z"
+      }
+    ]
+  }
+}

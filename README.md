@@ -21,7 +21,11 @@ flowchart TD
 
 ```
 schema/ksi-evidence.schema.json   JSON Schema (draft 2020-12) for one KSI evidence record
-samples/                          Five records: two pass, two fail, one null
+samples/                          Five records: two pass, two fail, one null. Generated, never hand-edited
+samples/inputs/                   The recorded system response each sample is generated from
+tests/cases/                      Scenarios per check: a response in, the expected true/false/null out
+tests/test_checks.py              Runs every scenario, regenerates every sample, checks this README's output
+tools/samples.py                  Regenerates samples from their inputs (--write) or verifies them (--check)
 validate.py                       Validates every record against the schema, prints a table, non-zero exit on bad records
 checks/                           One check definition per KSI, plus the schema for check definitions
 collector.py                      Reference collector: check definition in, one evidence record out
@@ -90,6 +94,14 @@ KSI-PIY-GIV  FAIL    yes    Cloud API reports 11 compute instances not present i
 `validate.py` exits non-zero only when a record is malformed. Whether the KSIs themselves pass is reported, not enforced, because that decision belongs to the compliance workflow, not the linter.
 
 Pass your own files: `python validate.py path/to/*.json`
+
+Run the tests:
+
+```bash
+python -m pytest
+```
+
+Every sample is regenerated from its recorded input in `samples/inputs/` and must match byte for byte, so each `artifact_sha256` can be verified by hashing the input. Every check has scenarios in `tests/cases/` covering each way its rule can come out true, false, or null.
 
 ## Terraform example
 

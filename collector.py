@@ -152,8 +152,14 @@ def evaluate_piy_giv(values, params, now):
     iac = {r["id"]: r for r in values["iac_resources"]}
     if not cloud and not iac:
         raise CollectionError("Cloud API and IaC state both returned zero resources")
+    approved = set()
+    for change in values["approved_changes"]:
+        start = _timestamp(change, "window_start", "Change record")
+        end = _timestamp(change, "window_end", "Change record")
+        if start <= now <= end:
+            approved.update(change.get("resource_ids") or [])
     difference = cloud.keys() ^ iac.keys()
-    unexplained = difference - set(values["approved_resource_ids"])
+    unexplained = difference - approved
 
     parts = []
     cloud_only = sorted(unexplained & cloud.keys())
@@ -361,6 +367,9 @@ _OPS = {
 }
 
 
+_TOP_KEY = re.compile(r"^\$\.([A-Za-z_][A-Za-z0-9_]*)")
+
+
 def _literal(text):
     if len(text) >= 2 and text[0] == text[-1] == "'":
         return text[1:-1]
@@ -407,7 +416,15 @@ def missing_fetcher(source, timeout_seconds):
     raise CollectionError(f"No fetch function is registered for source system {source['system']}")
 
 
-def collect(check, fetch, now=None):
+def collect(check, fetch, now=None, store=None):
+    """Run one check and return one record.
+
+    fetch(source, timeout_seconds) returns the parsed response.
+    store(check, artifact_bytes, sha256, now) is optional: it keeps the raw
+    response in the evidence store and returns its URI, which becomes
+    source.artifact_uri. A store failure makes the result null, because a
+    record whose artifact was not kept cannot be verified later.
+    """
     now = now or datetime.now(timezone.utc).replace(microsecond=0)
     source = {"system": check["source"]["system"], "query": check["source"]["query"]}
     evaluate = check["evaluate"]
@@ -419,13 +436,22 @@ def collect(check, fetch, now=None):
         for item in evaluate["extract"]:
             if "jsonpath" not in item:
                 raise CollectionError(f"Extraction {item['name']} has no jsonpath; this collector needs a custom extractor for it")
+            # A missing top-level section means the response is not the
+            # expected shape (null), not that the section is empty (which
+            # could read as false or, worse, as a pass).
+            top = _TOP_KEY.match(item["jsonpath"])
+            if top and not (isinstance(response, dict) and top.group(1) in response):
+                raise CollectionError(f"Response from {source['system']} has no {top.group(1)}; not the expected shape")
             values[item["name"]] = jsonpath(response, item["jsonpath"])
         evaluator = EVALUATORS.get(check["ksi_id"])
         if evaluator is None:
             raise CollectionError(f"No evaluator is implemented for {check['ksi_id']}")
         result, placeholders = evaluator(values, evaluate.get("parameters", {}), now)
         canonical = json.dumps(response, sort_keys=True, separators=(",", ":")).encode()
-        source["artifact_sha256"] = hashlib.sha256(canonical).hexdigest()
+        digest = hashlib.sha256(canonical).hexdigest()
+        if store is not None:
+            source["artifact_uri"] = store(check, canonical, digest, now)
+        source["artifact_sha256"] = digest
     except Exception as exc:
         result, placeholders = None, {"failure_reason": _failure_reason(exc, source["system"])}
 

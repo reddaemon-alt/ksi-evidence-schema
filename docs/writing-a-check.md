@@ -142,3 +142,4 @@ related_800_53_controls: []
 - Walk one compliant and one non-compliant setup through `pass_when` on paper. The first should pass and the second should fail.
 - Walk an empty response through it. It should be null.
 - Check that every `{placeholder}` in the templates is listed in the comment block at the top, so the engineer knows to fill it.
+- Write those walks down as `tests/cases/ksi-xxx-yyy.yaml`. Each is a small response and the result you expect, with a `why` naming the clause it tests. Aim for one true case, one false case per clause of `pass_when`, and one null case per condition in `null_when`. The engineer's collector has to pass every one, so this is where your interpretation becomes enforceable. `checks/README.md` shows the format.

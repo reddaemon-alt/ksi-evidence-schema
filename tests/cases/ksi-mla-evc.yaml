@@ -1,0 +1,187 @@
+# Scenarios for checks/ksi-mla-evc.yaml.
+#
+# Each case is a response the source system could return, and the result the
+# check must give for it. tests/test_checks.py runs every case through
+# collector.py with collected_at below. Keep responses minimal: include only
+# what the case is about.
+#
+# pass_when, in short: (1) every in-scope target has a completed evaluation
+# that ran at least one rule within max_age (24h), and (2) every apply in that
+# window had its plan evaluated at or before the apply.
+
+check: checks/ksi-mla-evc.yaml
+collected_at: "2026-11-01T06:00:00Z"
+
+cases:
+  # ---- true ----------------------------------------------------------------
+
+  - name: every target evaluated and every apply's plan evaluated first
+    why: Both clauses hold.
+    expect: true
+    rationale_contains: "All 2 in-scope configuration targets were evaluated in the last 24h. Every IaC apply in that window (1)"
+    response:
+      targets:
+        - {id: stack/app, kind: iac_stack, in_scope: true}
+        - {id: account/prod, kind: cloud_account, in_scope: true}
+      evaluation_runs:
+        - {id: run-1, target_id: stack/app, status: completed, completed_at: "2026-11-01T01:00:00Z", rules_evaluated: 120, plan_id: plan-1}
+        - {id: run-2, target_id: account/prod, status: completed, completed_at: "2026-11-01T02:00:00Z", rules_evaluated: 300}
+      applies:
+        - {id: apply-1, stack_id: stack/app, plan_id: plan-1, applied_at: "2026-11-01T01:10:00Z"}
+
+  - name: no applies in the window
+    why: Clause (2) has nothing to check. Evaluation still ran, so the KSI holds.
+    expect: true
+    rationale_contains: "Every IaC apply in that window (0)"
+    response:
+      targets:
+        - {id: stack/app, kind: iac_stack, in_scope: true}
+      evaluation_runs:
+        - {id: run-1, target_id: stack/app, status: completed, completed_at: "2026-11-01T01:00:00Z", rules_evaluated: 120}
+      applies: []
+
+  - name: out-of-scope target with no evaluation is ignored
+    why: Only in-scope targets count toward clause (1).
+    expect: true
+    rationale_contains: "All 1 in-scope configuration targets"
+    response:
+      targets:
+        - {id: stack/app, kind: iac_stack, in_scope: true}
+        - {id: account/sandbox, kind: cloud_account, in_scope: false}
+      evaluation_runs:
+        - {id: run-1, target_id: stack/app, status: completed, completed_at: "2026-11-01T01:00:00Z", rules_evaluated: 120}
+      applies: []
+
+  - name: unevaluated apply older than the window is ignored
+    why: Clause (2) covers applies within max_age only.
+    expect: true
+    rationale_contains: "Every IaC apply in that window (0)"
+    response:
+      targets:
+        - {id: stack/app, kind: iac_stack, in_scope: true}
+      evaluation_runs:
+        - {id: run-1, target_id: stack/app, status: completed, completed_at: "2026-11-01T01:00:00Z", rules_evaluated: 120}
+      applies:
+        - {id: apply-0, stack_id: stack/app, plan_id: plan-0, applied_at: "2026-10-30T12:00:00Z"}
+
+  # ---- false ---------------------------------------------------------------
+
+  - name: target last evaluated outside the window
+    why: Clause (1). A run 30h ago does not satisfy a 24h cadence.
+    expect: false
+    rationale_contains: "1 of 1 in-scope configuration targets had no completed evaluation in the last 24h (stack/app)"
+    response:
+      targets:
+        - {id: stack/app, kind: iac_stack, in_scope: true}
+      evaluation_runs:
+        - {id: run-1, target_id: stack/app, status: completed, completed_at: "2026-10-31T00:00:00Z", rules_evaluated: 120}
+      applies: []
+
+  - name: run that evaluated zero rules
+    why: A run that applied no rules is not an evaluation (too-loose trap).
+    expect: false
+    rationale_contains: "had no completed evaluation in the last 24h (stack/app)"
+    response:
+      targets:
+        - {id: stack/app, kind: iac_stack, in_scope: true}
+      evaluation_runs:
+        - {id: run-1, target_id: stack/app, status: completed, completed_at: "2026-11-01T01:00:00Z", rules_evaluated: 0}
+      applies: []
+
+  - name: only an errored run
+    why: Errored runs are excluded; the target has no completed evaluation.
+    expect: false
+    rationale_contains: "had no completed evaluation in the last 24h (stack/app)"
+    response:
+      targets:
+        - {id: stack/app, kind: iac_stack, in_scope: true}
+      evaluation_runs:
+        - {id: run-1, target_id: stack/app, status: errored, completed_at: "2026-11-01T01:00:00Z", rules_evaluated: 0}
+      applies: []
+
+  - name: plan evaluated only after it was applied
+    why: Clause (2). Testing after the change landed is not testing before it.
+    expect: false
+    rationale_contains: "1 of 1 IaC applies in the last 24h were made without a prior evaluation of their plan (plan-1 on stack/app)"
+    response:
+      targets:
+        - {id: stack/app, kind: iac_stack, in_scope: true}
+      evaluation_runs:
+        - {id: run-1, target_id: stack/app, status: completed, completed_at: "2026-11-01T02:00:00Z", rules_evaluated: 120, plan_id: plan-1}
+      applies:
+        - {id: apply-1, stack_id: stack/app, plan_id: plan-1, applied_at: "2026-11-01T01:00:00Z"}
+
+  - name: apply whose plan was never evaluated
+    why: Clause (2). A daily scan of the stack does not cover a plan that bypassed it.
+    expect: false
+    rationale_contains: "without a prior evaluation of their plan (plan-9 on stack/app)"
+    response:
+      targets:
+        - {id: stack/app, kind: iac_stack, in_scope: true}
+      evaluation_runs:
+        - {id: run-1, target_id: stack/app, status: completed, completed_at: "2026-11-01T01:00:00Z", rules_evaluated: 120, plan_id: plan-1}
+      applies:
+        - {id: apply-9, stack_id: stack/app, plan_id: plan-9, applied_at: "2026-11-01T03:00:00Z"}
+
+  - name: stale target and untested apply together
+    why: Both clauses fail; the rationale names both.
+    expect: false
+    rationale_contains: "(account/prod) and 1 of 1 IaC applies"
+    response:
+      targets:
+        - {id: stack/app, kind: iac_stack, in_scope: true}
+        - {id: account/prod, kind: cloud_account, in_scope: true}
+      evaluation_runs:
+        - {id: run-1, target_id: stack/app, status: completed, completed_at: "2026-11-01T01:00:00Z", rules_evaluated: 120, plan_id: plan-1}
+      applies:
+        - {id: apply-9, stack_id: stack/app, plan_id: plan-9, applied_at: "2026-11-01T03:00:00Z"}
+
+  # ---- null ----------------------------------------------------------------
+
+  - name: no in-scope targets
+    why: An empty scope is null, never a vacuous pass.
+    expect: null
+    rationale_contains: "Asset inventory returned zero in-scope configuration evaluation targets"
+    response:
+      targets:
+        - {id: account/sandbox, kind: cloud_account, in_scope: false}
+      evaluation_runs: []
+      applies: []
+
+  - name: completed run missing its timestamp
+    why: Without completed_at the window cannot be applied.
+    expect: null
+    rationale_contains: "Evaluation run run-1 has no completed_at"
+    response:
+      targets:
+        - {id: stack/app, kind: iac_stack, in_scope: true}
+      evaluation_runs:
+        - {id: run-1, target_id: stack/app, status: completed, rules_evaluated: 120}
+      applies: []
+
+  - name: apply missing its plan id
+    why: Without plan_id the apply cannot be matched to an evaluation.
+    expect: null
+    rationale_contains: "Apply apply-1 has no stack_id or plan_id"
+    response:
+      targets:
+        - {id: stack/app, kind: iac_stack, in_scope: true}
+      evaluation_runs:
+        - {id: run-1, target_id: stack/app, status: completed, completed_at: "2026-11-01T01:00:00Z", rules_evaluated: 120}
+      applies:
+        - {id: apply-1, stack_id: stack/app, applied_at: "2026-11-01T02:00:00Z"}
+
+  - name: response without an evaluation_runs section
+    why: Not the expected shape; this must not read as every target unevaluated.
+    expect: null
+    rationale_contains: "Response from config-evaluation has no evaluation_runs"
+    response:
+      targets:
+        - {id: stack/app, kind: iac_stack, in_scope: true}
+      applies: []
+
+  - name: evaluation service unavailable
+    why: Collection failure is always null.
+    expect: null
+    rationale_contains: "Evaluation service returned HTTP 503"
+    fetch_error: "Evaluation service returned HTTP 503"

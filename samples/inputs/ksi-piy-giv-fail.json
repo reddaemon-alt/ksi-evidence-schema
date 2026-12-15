@@ -1,0 +1,131 @@
+{
+  "check": "checks/ksi-piy-giv.yaml",
+  "collected_at": "2026-11-01T06:00:00Z",
+  "response": {
+    "cloud_api": {
+      "resources": [
+        {
+          "id": "vpc-0a1",
+          "type": "network"
+        },
+        {
+          "id": "sg-17c",
+          "type": "security_group"
+        },
+        {
+          "id": "db-prod-1",
+          "type": "database"
+        },
+        {
+          "id": "i-0web01",
+          "type": "compute_instance"
+        },
+        {
+          "id": "i-0web02",
+          "type": "compute_instance"
+        },
+        {
+          "id": "bkt-logs",
+          "type": "storage_bucket"
+        },
+        {
+          "id": "i-0x01",
+          "type": "compute_instance"
+        },
+        {
+          "id": "i-0x02",
+          "type": "compute_instance"
+        },
+        {
+          "id": "i-0x03",
+          "type": "compute_instance"
+        },
+        {
+          "id": "i-0x04",
+          "type": "compute_instance"
+        },
+        {
+          "id": "i-0x05",
+          "type": "compute_instance"
+        },
+        {
+          "id": "i-0x06",
+          "type": "compute_instance"
+        },
+        {
+          "id": "i-0x07",
+          "type": "compute_instance"
+        },
+        {
+          "id": "i-0x08",
+          "type": "compute_instance"
+        },
+        {
+          "id": "i-0x09",
+          "type": "compute_instance"
+        },
+        {
+          "id": "i-0x10",
+          "type": "compute_instance"
+        },
+        {
+          "id": "i-0x11",
+          "type": "compute_instance"
+        },
+        {
+          "id": "bkt-migration",
+          "type": "storage_bucket"
+        }
+      ]
+    },
+    "iac_state": {
+      "resources": [
+        {
+          "id": "vpc-0a1",
+          "type": "network"
+        },
+        {
+          "id": "sg-17c",
+          "type": "security_group"
+        },
+        {
+          "id": "db-prod-1",
+          "type": "database"
+        },
+        {
+          "id": "i-0web01",
+          "type": "compute_instance"
+        },
+        {
+          "id": "i-0web02",
+          "type": "compute_instance"
+        },
+        {
+          "id": "bkt-logs",
+          "type": "storage_bucket"
+        }
+      ]
+    },
+    "change_records": [
+      {
+        "id": "CHG-4410",
+        "status": "approved",
+        "resource_ids": [
+          "bkt-migration"
+        ],
+        "window_start": "2026-10-30T00:00:00Z",
+        "window_end": "2026-11-03T00:00:00Z"
+      },
+      {
+        "id": "CHG-4371",
+        "status": "approved",
+        "resource_ids": [
+          "i-0x01",
+          "i-0x02"
+        ],
+        "window_start": "2026-10-01T00:00:00Z",
+        "window_end": "2026-10-08T00:00:00Z"
+      }
+    ]
+  }
+}

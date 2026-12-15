@@ -6,6 +6,7 @@
   "source": {
     "system": "deployment-pipeline",
     "query": "GET /deployments?environment=production&since=-7d ; GET /validations?since=-7d ; assert every production deployment ran through the pipeline with an automated, passing validation before deploy and an automated validation after deploy",
+    "artifact_uri": "https://evidence.example.internal/ksi/cmt-vtd/2026-11-01T0600Z.json",
     "artifact_sha256": "f4ba3edaab05570b0884a63c3fccbc4a3b63b116762840d3a600809d7d0d26bc"
   },
   "collected_at": "2026-11-01T06:00:00Z",

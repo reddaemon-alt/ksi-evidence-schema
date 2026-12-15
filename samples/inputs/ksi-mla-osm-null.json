@@ -1,0 +1,5 @@
+{
+  "check": "checks/ksi-mla-osm.yaml",
+  "collected_at": "2026-11-01T06:00:00Z",
+  "fetch_error": "SIEM search API returned HTTP 503 for the full collection window"
+}

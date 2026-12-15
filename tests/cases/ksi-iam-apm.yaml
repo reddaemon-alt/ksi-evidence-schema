@@ -1,0 +1,87 @@
+# Scenarios for checks/ksi-iam-apm.yaml.
+#
+# pass_when, in short: every method permitted by any in-scope authentication
+# policy is in allowed_methods {fido2, piv, passkey}. An unrecognized method
+# fails rather than passes.
+
+check: checks/ksi-iam-apm.yaml
+collected_at: "2026-11-01T06:00:00Z"
+
+cases:
+  # ---- true ----------------------------------------------------------------
+
+  - name: every in-scope policy permits only phishing-resistant methods
+    why: The rule holds.
+    expect: true
+    rationale_contains: "All 2 authentication policies in scope enforce phishing-resistant MFA (FIDO2 or PIV)"
+    response:
+      policies:
+        - {id: pol-1, name: workforce, in_scope: true, permitted_methods: [fido2, piv]}
+        - {id: pol-2, name: admins, in_scope: true, permitted_methods: [piv]}
+
+  - name: out-of-scope policy permitting SMS is ignored
+    why: Only in-scope policies are evaluated.
+    expect: true
+    rationale_contains: "All 1 authentication policies in scope"
+    response:
+      policies:
+        - {id: pol-1, name: workforce, in_scope: true, permitted_methods: [passkey]}
+        - {id: pol-9, name: test-tenant, in_scope: false, permitted_methods: [sms]}
+
+  - name: method identifiers in a different case
+    why: Comparison is on lowercased identifiers, so FIDO2 equals fido2.
+    expect: true
+    rationale_contains: "(FIDO2)"
+    response:
+      policies:
+        - {id: pol-1, name: workforce, in_scope: true, permitted_methods: [FIDO2]}
+
+  # ---- false ---------------------------------------------------------------
+
+  - name: MFA policy that also accepts SMS
+    why: MFA is on, but SMS is not phishing-resistant (the too-loose trap).
+    expect: false
+    rationale_contains: "1 of 2 authentication policies in scope permit methods outside the phishing-resistant set (FIDO2, PIV, passkey): contractors permits sms"
+    response:
+      policies:
+        - {id: pol-1, name: workforce, in_scope: true, permitted_methods: [fido2]}
+        - {id: pol-2, name: contractors, in_scope: true, permitted_methods: [fido2, sms]}
+
+  - name: unrecognized method identifier
+    why: An identifier outside allowed_methods fails; it is never mapped to a passing one.
+    expect: false
+    rationale_contains: "workforce permits webauthn-platform"
+    response:
+      policies:
+        - {id: pol-1, name: workforce, in_scope: true, permitted_methods: [fido2, webauthn-platform]}
+
+  # ---- null ----------------------------------------------------------------
+
+  - name: no in-scope policies
+    why: An empty scope is null, never a vacuous pass.
+    expect: null
+    rationale_contains: "Identity provider returned zero in-scope authentication policies"
+    response:
+      policies:
+        - {id: pol-9, name: test-tenant, in_scope: false, permitted_methods: [sms]}
+
+  - name: in-scope policy listing no methods
+    why: The policy cannot be judged, so the result cannot be true or false.
+    expect: null
+    rationale_contains: "Policy workforce lists no permitted methods"
+    response:
+      policies:
+        - {id: pol-1, name: workforce, in_scope: true, permitted_methods: []}
+
+  - name: response without a policies section
+    why: Not the expected shape; this must not read as zero policies.
+    expect: null
+    rationale_contains: "Response from identity-provider has no policies"
+    response:
+      error: unauthorized
+
+  - name: identity provider timeout
+    why: Collection failure is always null.
+    expect: null
+    rationale_contains: "Identity provider request timed out after 300s"
+    fetch_error: "Identity provider request timed out after 300s"
