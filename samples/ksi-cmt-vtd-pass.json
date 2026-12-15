@@ -1,0 +1,19 @@
+{
+  "ksi_id": "KSI-CMT-VTD",
+  "statement": "Persistent testing and validation of changes throughout deployment is automated.",
+  "class": "B",
+  "evidence_type": "api_query",
+  "source": {
+    "system": "deployment-pipeline",
+    "query": "GET /deployments?environment=production&since=-7d ; GET /validations?since=-7d ; assert every production deployment ran through the pipeline with an automated, passing validation before deploy and an automated validation after deploy",
+    "artifact_sha256": "f4ba3edaab05570b0884a63c3fccbc4a3b63b116762840d3a600809d7d0d26bc"
+  },
+  "collected_at": "2026-11-01T06:00:00Z",
+  "result": true,
+  "rationale": "All 5 production deployments in the last 7d ran through the pipeline, passed automated validation before deploy, and were validated automatically after deploy.",
+  "owner": "release-engineering",
+  "related_800_53_controls": [
+    "cm-3", "cm-3.2", "cm-4.2", "cm-6.2", "ir-9.4", "si-2"
+  ],
+  "next_collection_due": "2026-11-02T06:00:00Z"
+}

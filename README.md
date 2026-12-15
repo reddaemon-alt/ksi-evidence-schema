@@ -21,7 +21,7 @@ flowchart TD
 
 ```
 schema/ksi-evidence.schema.json   JSON Schema (draft 2020-12) for one KSI evidence record
-samples/                          Four records: one pass, two fail, one null
+samples/                          Five records: two pass, two fail, one null
 validate.py                       Validates every record against the schema, prints a table, non-zero exit on bad records
 checks/                           One check definition per KSI, plus the schema for check definitions
 collector.py                      Reference collector: check definition in, one evidence record out
@@ -78,12 +78,13 @@ Output:
 ```
 KSI          RESULT  VALID  RATIONALE
 -------------------------------------
+KSI-CMT-VTD  PASS    yes    All 5 production deployments in the last 7d ran through the pipeline, passed automated validation before deploy, and were ...
 KSI-IAM-APM  PASS    yes    All 4 authentication policies in scope enforce phishing-resistant MFA (FIDO2 or PIV). No exceptions or legacy factors found.
 KSI-MLA-EVC  FAIL    yes    1 of 3 IaC applies in the last 24h were made without a prior evaluation of their plan (plan-7712 on stack/network-core). ...
 KSI-MLA-OSM  NULL    yes    SIEM search API returned HTTP 503 for the full collection window. No evidence could be gathered. Treated as a finding under VDR-CSO-FAV ...
 KSI-PIY-GIV  FAIL    yes    Cloud API reports 11 compute instances not present in IaC state. No change ticket or exception explains them. ...
 
-4 records, 0 schema-invalid, 3 with result false or null
+5 records, 0 schema-invalid, 3 with result false or null
 ```
 
 `validate.py` exits non-zero only when a record is malformed. Whether the KSIs themselves pass is reported, not enforced, because that decision belongs to the compliance workflow, not the linter.
@@ -103,7 +104,7 @@ Change `allowed_factors` to include `"sms"` and the check fails and the record f
 ## What is deliberately left out
 
 - Any provider-specific resource names, API endpoints, realm or tenancy identifiers, or environment labels.
-- The full KSI catalog. Four indicators are enough to show the shape; filling in the other 40-plus is data entry.
+- The full KSI catalog. Five indicators are enough to show the shape; filling in the other 40-plus is data entry.
 - The upstream architecture this is a slice of: a sample internal repository design and the automation that feeds it live in a private employer environment and are not reproducible here.
 
 ## References

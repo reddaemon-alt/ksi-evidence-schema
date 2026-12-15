@@ -1,0 +1,92 @@
+# Check definition for KSI-CMT-VTD. Owned by compliance.
+#
+# What this check claims: every production deployment in the window went
+# through the deployment pipeline, was validated automatically before it went
+# out and after it landed, and did not proceed past a failed pre-deploy
+# validation. "Throughout deployment" is read as at least those two stages;
+# add stages to parameters.required_stages as the pipeline grows.
+#
+# Not claimed here: what happens after a failed post-deploy validation
+# (rollback, incident). The post-deploy stage must run and report a result;
+# acting on that result belongs to incident and change handling.
+#
+# Relation to KSI-MLA-EVC: EVC asks that IaC plans are evaluated against
+# configuration policy before apply. This check covers every production
+# deployment, application and infrastructure, and asks that change
+# validation is automated at each stage.
+#
+# "Persistently" (FRD-PER) allows cycles with gaps, provided the cadence is
+# intentional and documented and the status is always known. A window of
+# parameters.window is long enough that a quiet day without deployments does
+# not hide the pipeline's behavior.
+#
+# Rationale placeholders filled by the evaluation step:
+#   deployment_count  production deployments in the window
+#   window            parameters.window as a short label, for example 7d
+#   fail_summary      deployments that bypassed the pipeline, lacked an
+#                     automated validation stage, or proceeded past a failed
+#                     pre-deploy validation, each naming the deployment
+#   failure_reason    why collection or evaluation could not complete
+
+ksi_id: KSI-CMT-VTD
+statement: "Persistent testing and validation of changes throughout deployment is automated."
+class: B
+owner: release-engineering
+evidence_type: api_query
+
+source:
+  system: deployment-pipeline
+  query: "GET /deployments?environment=production&since=-7d ; GET /validations?since=-7d ; assert every production deployment ran through the pipeline with an automated, passing validation before deploy and an automated validation after deploy"
+
+collect:
+  interval: PT24H
+  timeout: PT10M
+
+evaluate:
+  parameters:
+    # Lookback for deployments. Changing this changes the documented cadence.
+    window: P7D
+    # Validation stages every production deployment must have.
+    required_stages: [pre_deploy, post_deploy]
+  extract:
+    - name: deployments
+      jsonpath: "$.deployments[?(@.environment == 'production')]"
+      description: >-
+        Every deployment to the production environment in the window, each
+        with id, service, triggered_by ("pipeline" when the deployment
+        pipeline executed it, anything else for a manual or console change),
+        and deployed_at (RFC 3339 UTC, when the change went live).
+    - name: validations
+      jsonpath: "$.validations[*]"
+      description: >-
+        Every validation run linked to a deployment in the window, each with
+        deployment_id, stage (pre_deploy or post_deploy), trigger ("automatic"
+        when the pipeline started it, "manual" otherwise), status (passed,
+        failed, or errored), tests_run (count of tests or checks executed),
+        and completed_at (RFC 3339 UTC).
+  # Plain English: passes only if every production deployment in the last 7 days went through the pipeline, passed automated tests before going out, and was automatically validated again after it landed.
+  pass_when: >-
+    Let W be the window from collected_at minus window to collected_at, and
+    let a qualifying validation be one in validations with trigger
+    "automatic", status passed or failed, and tests_run of at least 1. For
+    every deployment in deployments with deployed_at within W: (1)
+    triggered_by is "pipeline"; (2) it has a qualifying pre_deploy
+    validation completed at or before deployed_at, and the latest such
+    validation has status passed; and (3) it has a qualifying post_deploy
+    validation completed at or after deployed_at. An errored or manually
+    triggered validation does not count toward any stage.
+  null_when: >-
+    Any call errors or exceeds collect.timeout, the response is not the
+    expected shape, no production deployment falls within W, or a deployment
+    or validation is missing its identifiers or timestamps. Zero deployments
+    is null, never a vacuous pass: there is nothing showing the automation
+    ran.
+
+rationale:
+  pass: "All {deployment_count} production deployments in the last {window} ran through the pipeline, passed automated validation before deploy, and were validated automatically after deploy."
+  fail: "{fail_summary}. Automated validation throughout deployment cannot be shown for this window."
+  "null": "{failure_reason}. No evidence could be gathered. Treated as a finding under VDR-CSO-FAV: a failure of the detection process is itself a vulnerability, not a skipped check."
+
+related_800_53_controls: [
+  "cm-3", "cm-3.2", "cm-4.2", "cm-6.2", "ir-9.4", "si-2"
+]

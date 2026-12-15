@@ -9,8 +9,8 @@ evaluates pass_when, renders the matching rationale template, and writes one
 record to stdout. Any failure to fetch or evaluate produces result null with
 the null rationale; a missing record is never an outcome.
 
-The only fetch functions shipped here are fakes for the identity provider
-and the configuration evaluation service.
+The only fetch functions shipped here are fakes for the identity provider,
+the configuration evaluation service, and the deployment pipeline.
 An engineering team replaces FETCHERS with functions that call their real
 systems. Everything else stays as is.
 
@@ -80,9 +80,34 @@ def fake_config_evaluation(source, timeout_seconds):
     }
 
 
+def fake_deployment_pipeline(source, timeout_seconds):
+    now = datetime.now(timezone.utc)
+
+    def ago(hours):
+        return (now - timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    deployments, validations = [], []
+    for n, (service, hours) in enumerate(
+        [("api-gateway", 140), ("billing", 97), ("api-gateway", 51), ("web-frontend", 30), ("billing", 5)], start=1
+    ):
+        dep = f"dep-{900 + n}"
+        deployments.append(
+            {"id": dep, "service": service, "environment": "production", "triggered_by": "pipeline", "deployed_at": ago(hours)}
+        )
+        validations += [
+            {"id": f"val-{n}a", "deployment_id": dep, "stage": "pre_deploy", "trigger": "automatic", "status": "passed", "tests_run": 412, "completed_at": ago(hours + 0.5)},
+            {"id": f"val-{n}b", "deployment_id": dep, "stage": "post_deploy", "trigger": "automatic", "status": "passed", "tests_run": 38, "completed_at": ago(hours - 0.2)},
+        ]
+    deployments.append(
+        {"id": "dep-950", "service": "billing", "environment": "staging", "triggered_by": "manual", "deployed_at": ago(12)}
+    )
+    return {"deployments": deployments, "validations": validations}
+
+
 FETCHERS = {
     "identity-provider": fake_identity_provider,
     "config-evaluation": fake_config_evaluation,
+    "deployment-pipeline": fake_deployment_pipeline,
 }
 
 
@@ -183,7 +208,10 @@ def _timestamp(item, field, what):
 
 
 def _duration_label(text):
+    """Short label for a duration: P7D -> 7d, PT24H -> 24h, PT90M -> 90m."""
     seconds = int(parse_duration(text).total_seconds())
+    if seconds >= 2 * 86400 and seconds % 86400 == 0:
+        return f"{seconds // 86400}d"
     for unit, size in (("h", 3600), ("m", 60)):
         if seconds % size == 0:
             return f"{seconds // size}{unit}"
@@ -242,11 +270,75 @@ def evaluate_mla_evc(values, params, now):
     }
 
 
+_STAGE_LABELS = {"pre_deploy": "pre-deploy", "post_deploy": "post-deploy"}
+
+
+def evaluate_cmt_vtd(values, params, now):
+    window_start = now - parse_duration(params["window"])
+    label = _duration_label(params["window"])
+
+    deployments = []
+    for dep in values["deployments"]:
+        if "id" not in dep:
+            raise CollectionError("A production deployment has no id")
+        deployed = _timestamp(dep, "deployed_at", "Deployment")
+        if window_start <= deployed <= now:
+            deployments.append((dep, deployed))
+    if not deployments:
+        raise CollectionError(f"No production deployments in the last {label}; automated validation could not be observed")
+
+    by_deployment = {}
+    for val in values["validations"]:
+        if "deployment_id" not in val or "stage" not in val:
+            raise CollectionError(f"Validation {val.get('id', '?')} has no deployment_id or stage")
+        completed = _timestamp(val, "completed_at", "Validation")
+        # Only automatic runs that completed and executed something count.
+        if (
+            val.get("trigger") == "automatic"
+            and val.get("status") in ("passed", "failed")
+            and (val.get("tests_run") or 0) >= 1
+        ):
+            by_deployment.setdefault(val["deployment_id"], []).append((val, completed))
+
+    problems = []
+    for dep, deployed in sorted(deployments, key=lambda d: d[1]):
+        name = f"{dep['id']} ({dep.get('service', '?')})"
+        runs = by_deployment.get(dep["id"], [])
+        issues = []
+        if dep.get("triggered_by") != "pipeline":
+            issues.append("was deployed outside the pipeline")
+        for stage in params["required_stages"]:
+            stage_label = _STAGE_LABELS.get(stage, stage)
+            if stage == "pre_deploy":
+                before = sorted(
+                    ((v, c) for v, c in runs if v["stage"] == stage and c <= deployed), key=lambda run: run[1]
+                )
+                if not before:
+                    issues.append(f"had no automated {stage_label} validation")
+                elif before[-1][0]["status"] != "passed":
+                    issues.append(f"proceeded after a failed {stage_label} validation")
+            elif stage == "post_deploy":
+                if not any(v["stage"] == stage and c >= deployed for v, c in runs):
+                    issues.append(f"had no automated {stage_label} validation")
+            elif not any(v["stage"] == stage for v, c in runs):
+                issues.append(f"had no automated {stage_label} validation")
+        if issues:
+            problems.append(f"{name} {' and '.join(issues)}")
+
+    summary = f"Gaps in {len(problems)} of {len(deployments)} production deployments in the last {label}: {'; '.join(problems)}"
+    return not problems, {
+        "deployment_count": len(deployments),
+        "window": label,
+        "fail_summary": summary,
+    }
+
+
 EVALUATORS = {
     "KSI-IAM-APM": evaluate_iam_apm,
     "KSI-PIY-GIV": evaluate_piy_giv,
     "KSI-MLA-OSM": evaluate_mla_osm,
     "KSI-MLA-EVC": evaluate_mla_evc,
+    "KSI-CMT-VTD": evaluate_cmt_vtd,
 }
 
 

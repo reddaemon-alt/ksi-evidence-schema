@@ -21,6 +21,7 @@ jobs:
       - run: python validate.py --checks
       - run: python collector.py checks/ksi-iam-apm.yaml
       - run: python collector.py checks/ksi-mla-evc.yaml
+      - run: python collector.py checks/ksi-cmt-vtd.yaml
       - run: python tools/sync_ksi.py --check
         env:
           GITHUB_TOKEN: ${{ github.token }}
