@@ -1,0 +1,86 @@
+# Check definition for KSI-MLA-EVC. Owned by compliance.
+#
+# What this check claims: configuration is evaluated persistently and changes
+# are tested before they land. It does not claim the configuration is clean.
+# Individual policy findings from an evaluation are not part of this rule;
+# a run that completes and reports findings still counts as an evaluation.
+#
+# "Persistently" (FRD-PER) allows cycles with gaps, provided the cadence is
+# intentional and documented and the status is always known. The documented
+# cadence is parameters.max_age.
+#
+# CR26 sets this KSI to MAY for Class A and B and MUST for Class C and D.
+#
+# Rationale placeholders filled by the evaluation step:
+#   target_count      number of in-scope evaluation targets
+#   max_age           parameters.max_age as a short label, for example 24h
+#   apply_count       IaC applies in the last max_age
+#   fail_summary      stale targets and/or applies made without a prior
+#                     evaluation of their plan
+#   failure_reason    why collection or evaluation could not complete
+
+ksi_id: KSI-MLA-EVC
+statement: "The configuration of machine-based information resources, especially infrastructure as code, is persistently evaluated and tested."
+class: B
+owner: platform-engineering
+evidence_type: api_query
+
+source:
+  system: config-evaluation
+  query: "GET /targets?in_scope=true ; GET /evaluation-runs?since=-24h ; GET /iac/applies?since=-24h ; assert every in-scope target has a completed evaluation in the window and every apply's plan was evaluated before it was applied"
+
+collect:
+  interval: PT6H
+  timeout: PT10M
+
+evaluate:
+  parameters:
+    # Longest a target may go without a completed evaluation. Changing this
+    # changes the documented cadence of the persistent cycle.
+    max_age: PT24H
+  extract:
+    - name: in_scope_targets
+      jsonpath: "$.targets[?(@.in_scope == true)]"
+      description: >-
+        Every configuration evaluation target the asset inventory lists as in
+        scope for the boundary, each with an id and a kind. Kinds are iac_stack
+        (an IaC root module or workspace) and cloud_account (deployed
+        configuration evaluated by the cloud's config rules). The collector
+        joins the inventory list onto the evaluation service response.
+    - name: completed_runs
+      jsonpath: "$.evaluation_runs[?(@.status == 'completed')]"
+      description: >-
+        Every evaluation run in the window that finished, whatever its
+        findings, each with target_id, completed_at (RFC 3339 UTC),
+        rules_evaluated (count of policy rules applied), and for IaC plan
+        evaluations the plan_id evaluated. Runs that errored or were cancelled
+        are excluded by status.
+    - name: applies
+      jsonpath: "$.applies[*]"
+      description: >-
+        Every IaC apply to the boundary in the window, each with stack_id,
+        plan_id, and applied_at (RFC 3339 UTC), read from the IaC platform's
+        run history in the same collection.
+  # Plain English: passes only if every in-scope stack and account was evaluated in the last 24 hours, and every IaC change in that time had its plan evaluated before it was applied.
+  pass_when: >-
+    Let W be the window from collected_at minus max_age to collected_at, and
+    let a qualifying run be one in completed_runs with rules_evaluated of at
+    least 1. The rule holds when (1) every id in in_scope_targets is the
+    target_id of a qualifying run completed within W, and (2) every apply in
+    applies with applied_at within W has a qualifying run with the same
+    plan_id whose completed_at is at or before that apply's applied_at.
+    A run that evaluated zero rules does not count as an evaluation.
+  null_when: >-
+    Any call errors or exceeds collect.timeout, the response is not the
+    expected shape, in_scope_targets is empty, or a completed run or an apply
+    is missing its timestamp or identifiers. An empty scope is null, never a
+    vacuous pass.
+
+rationale:
+  pass: "All {target_count} in-scope configuration targets were evaluated in the last {max_age}. Every IaC apply in that window ({apply_count}) had its plan evaluated before apply."
+  fail: "{fail_summary}. Configuration cannot be shown to be persistently evaluated and tested for this window."
+  "null": "{failure_reason}. No evidence could be gathered. Treated as a finding under VDR-CSO-FAV: a failure of the detection process is itself a vulnerability, not a skipped check."
+
+related_800_53_controls: [
+  "ac-19", "ca-7", "cm-2", "cm-6", "cm-6.1", "ra-3", "si-7.7"
+]

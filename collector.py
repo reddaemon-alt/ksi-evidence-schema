@@ -9,7 +9,8 @@ evaluates pass_when, renders the matching rationale template, and writes one
 record to stdout. Any failure to fetch or evaluate produces result null with
 the null rationale; a missing record is never an outcome.
 
-The only fetch function shipped here is a fake for the identity provider.
+The only fetch functions shipped here are fakes for the identity provider
+and the configuration evaluation service.
 An engineering team replaces FETCHERS with functions that call their real
 systems. Everything else stays as is.
 
@@ -47,16 +48,50 @@ def fake_identity_provider(source, timeout_seconds):
     }
 
 
+def fake_config_evaluation(source, timeout_seconds):
+    now = datetime.now(timezone.utc)
+
+    def ago(hours):
+        return (now - timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    return {
+        "targets": [
+            {"id": "stack/network-core", "kind": "iac_stack", "in_scope": True},
+            {"id": "stack/app-platform", "kind": "iac_stack", "in_scope": True},
+            {"id": "stack/data-services", "kind": "iac_stack", "in_scope": True},
+            {"id": "account/prod-workloads", "kind": "cloud_account", "in_scope": True},
+            {"id": "account/prod-security", "kind": "cloud_account", "in_scope": True},
+            {"id": "account/sandbox", "kind": "cloud_account", "in_scope": False},
+        ],
+        "evaluation_runs": [
+            {"id": "run-101", "target_id": "stack/network-core", "status": "completed", "completed_at": ago(20), "rules_evaluated": 184, "plan_id": "plan-7701"},
+            {"id": "run-102", "target_id": "stack/app-platform", "status": "completed", "completed_at": ago(9), "rules_evaluated": 211, "plan_id": "plan-7702"},
+            {"id": "run-103", "target_id": "stack/app-platform", "status": "errored", "completed_at": ago(8), "rules_evaluated": 0, "plan_id": "plan-7703"},
+            {"id": "run-104", "target_id": "stack/app-platform", "status": "completed", "completed_at": ago(7), "rules_evaluated": 211, "plan_id": "plan-7704"},
+            {"id": "run-105", "target_id": "stack/data-services", "status": "completed", "completed_at": ago(3), "rules_evaluated": 167},
+            {"id": "run-106", "target_id": "account/prod-workloads", "status": "completed", "completed_at": ago(2), "rules_evaluated": 342},
+            {"id": "run-107", "target_id": "account/prod-security", "status": "completed", "completed_at": ago(2), "rules_evaluated": 298},
+        ],
+        "applies": [
+            {"id": "apply-501", "stack_id": "stack/network-core", "plan_id": "plan-7701", "applied_at": ago(19)},
+            {"id": "apply-502", "stack_id": "stack/app-platform", "plan_id": "plan-7702", "applied_at": ago(8.5)},
+            {"id": "apply-503", "stack_id": "stack/app-platform", "plan_id": "plan-7704", "applied_at": ago(6)},
+        ],
+    }
+
+
 FETCHERS = {
     "identity-provider": fake_identity_provider,
+    "config-evaluation": fake_config_evaluation,
 }
 
 
 # Evaluators: one per KSI, implementing that check's pass_when and null_when.
-# evaluator(values, parameters) -> (result, placeholders). Raise
+# evaluator(values, parameters, now) -> (result, placeholders), where now is
+# the record's collected_at. Raise
 # CollectionError for any null_when condition.
 
-def evaluate_iam_apm(values, params):
+def evaluate_iam_apm(values, params, now):
     policies = values["in_scope_policies"]
     if not policies:
         raise CollectionError("Identity provider returned zero in-scope authentication policies")
@@ -87,7 +122,7 @@ def _describe(ids, inventory):
     )
 
 
-def evaluate_piy_giv(values, params):
+def evaluate_piy_giv(values, params, now):
     cloud = {r["id"]: r for r in values["cloud_resources"]}
     iac = {r["id"]: r for r in values["iac_resources"]}
     if not cloud and not iac:
@@ -109,7 +144,7 @@ def evaluate_piy_giv(values, params):
     }
 
 
-def evaluate_mla_osm(values, params):
+def evaluate_mla_osm(values, params, now):
     expected = set(values["in_scope_sources"])
     if not expected:
         raise CollectionError("Asset inventory returned zero in-scope log sources")
@@ -134,10 +169,84 @@ def evaluate_mla_osm(values, params):
     }
 
 
+def _timestamp(item, field, what):
+    value = item.get(field)
+    if not isinstance(value, str):
+        raise CollectionError(f"{what} {item.get('id', '?')} has no {field}")
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        raise CollectionError(f"{what} {item.get('id', '?')} has an unreadable {field} {value!r}")
+    if parsed.tzinfo is None:
+        raise CollectionError(f"{what} {item.get('id', '?')} {field} has no timezone")
+    return parsed
+
+
+def _duration_label(text):
+    seconds = int(parse_duration(text).total_seconds())
+    for unit, size in (("h", 3600), ("m", 60)):
+        if seconds % size == 0:
+            return f"{seconds // size}{unit}"
+    return f"{seconds}s"
+
+
+def evaluate_mla_evc(values, params, now):
+    targets = values["in_scope_targets"]
+    if not targets:
+        raise CollectionError("Asset inventory returned zero in-scope configuration evaluation targets")
+    if any("id" not in t for t in targets):
+        raise CollectionError("An in-scope evaluation target has no id")
+    window_start = now - parse_duration(params["max_age"])
+    label = _duration_label(params["max_age"])
+
+    runs = []
+    for run in values["completed_runs"]:
+        if "target_id" not in run:
+            raise CollectionError(f"Evaluation run {run.get('id', '?')} has no target_id")
+        completed = _timestamp(run, "completed_at", "Evaluation run")
+        # A run that applied no rules is not an evaluation.
+        if (run.get("rules_evaluated") or 0) >= 1:
+            runs.append((run, completed))
+
+    evaluated = {run["target_id"] for run, completed in runs if window_start <= completed <= now}
+    stale = sorted(t["id"] for t in targets if t["id"] not in evaluated)
+
+    recent_applies, untested = 0, []
+    for apply in values["applies"]:
+        if "stack_id" not in apply or "plan_id" not in apply:
+            raise CollectionError(f"Apply {apply.get('id', '?')} has no stack_id or plan_id")
+        applied = _timestamp(apply, "applied_at", "Apply")
+        if not window_start <= applied <= now:
+            continue
+        recent_applies += 1
+        if not any(run.get("plan_id") == apply["plan_id"] and completed <= applied for run, completed in runs):
+            untested.append(f"{apply['plan_id']} on {apply['stack_id']}")
+
+    parts = []
+    if stale:
+        parts.append(
+            f"{len(stale)} of {len(targets)} in-scope configuration targets had no completed "
+            f"evaluation in the last {label} ({', '.join(stale)})"
+        )
+    if untested:
+        parts.append(
+            f"{len(untested)} of {recent_applies} IaC applies in the last {label} were made "
+            f"without a prior evaluation of their plan ({', '.join(untested)})"
+        )
+    summary = " and ".join(parts)
+    return not parts, {
+        "target_count": len(targets),
+        "max_age": label,
+        "apply_count": recent_applies,
+        "fail_summary": summary[:1].upper() + summary[1:],
+    }
+
+
 EVALUATORS = {
     "KSI-IAM-APM": evaluate_iam_apm,
     "KSI-PIY-GIV": evaluate_piy_giv,
     "KSI-MLA-OSM": evaluate_mla_osm,
+    "KSI-MLA-EVC": evaluate_mla_evc,
 }
 
 
@@ -222,7 +331,7 @@ def collect(check, fetch, now=None):
         evaluator = EVALUATORS.get(check["ksi_id"])
         if evaluator is None:
             raise CollectionError(f"No evaluator is implemented for {check['ksi_id']}")
-        result, placeholders = evaluator(values, evaluate.get("parameters", {}))
+        result, placeholders = evaluator(values, evaluate.get("parameters", {}), now)
         canonical = json.dumps(response, sort_keys=True, separators=(",", ":")).encode()
         source["artifact_sha256"] = hashlib.sha256(canonical).hexdigest()
     except Exception as exc:

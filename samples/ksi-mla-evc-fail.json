@@ -1,0 +1,19 @@
+{
+  "ksi_id": "KSI-MLA-EVC",
+  "statement": "The configuration of machine-based information resources, especially infrastructure as code, is persistently evaluated and tested.",
+  "class": "B",
+  "evidence_type": "api_query",
+  "source": {
+    "system": "config-evaluation",
+    "query": "GET /targets?in_scope=true ; GET /evaluation-runs?since=-24h ; GET /iac/applies?since=-24h ; assert every in-scope target has a completed evaluation in the window and every apply's plan was evaluated before it was applied",
+    "artifact_sha256": "387151a8ccc1bf7bd2aaddd0cf78488b8252aa22d53743cd42b0a021b2fc25e3"
+  },
+  "collected_at": "2026-11-01T06:00:00Z",
+  "result": false,
+  "rationale": "1 of 3 IaC applies in the last 24h were made without a prior evaluation of their plan (plan-7712 on stack/network-core). Configuration cannot be shown to be persistently evaluated and tested for this window.",
+  "owner": "platform-engineering",
+  "related_800_53_controls": [
+    "ac-19", "ca-7", "cm-2", "cm-6", "cm-6.1", "ra-3", "si-7.7"
+  ],
+  "next_collection_due": "2026-11-01T12:00:00Z"
+}

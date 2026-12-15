@@ -1,8 +1,9 @@
 {
-  "sha": "0735135dbfe5d97ab00716c80a9306438ceeb6fe",
-  "fetched_at": "2026-11-02T07:04:12Z",
+  "sha": "43e916b3ad2c2a82b1bc682df894ec10de25f195",
+  "fetched_at": "2026-12-15T18:14:10Z",
   "ksi_ids": [
     "KSI-IAM-APM",
+    "KSI-MLA-EVC",
     "KSI-MLA-OSM",
     "KSI-PIY-GIV"
   ]
