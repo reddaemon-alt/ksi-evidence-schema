@@ -47,7 +47,7 @@ Each record answers one question about one KSI: did the evidence show it was met
 | Field | Why it is there |
 |---|---|
 | `ksi_id`, `statement` | The KSI, with its statement copied verbatim from fedramp.gov so a reviewer does not need to cross-reference. |
-| `class` | 20x Class A, B or C. The same KSI can carry different expectations by class. |
+| `class` | 20x Class A, B, C or D. The same KSI can carry different expectations by class. |
 | `evidence_type` | `api_query`, `config_export`, `log_query`, or `manual`. Automated types are the default; `manual` is the exception and should be visible as one. |
 | `source` | What system was queried and the exact query, so the evidence can be re-collected. Optional hash and URI of the raw artifact. |
 | `collected_at` | When. Evidence is a point-in-time claim. |

@@ -5,6 +5,8 @@ the upstream fedramp-consolidated-rules.json (KSI.<theme>.indicators.<id>).
 The upstream statement and controls list are compared to our statement and
 related_800_53_controls. Indicators that vary by class carry no top-level
 statement upstream; for those the statement for our record's class is used.
+A record whose class is not among the upstream varies_by_class keys for its
+KSI is reported as an error, so a class added or retired upstream is caught.
 
 Usage:
     python tools/sync_ksi.py --check   # print differences, exit 1 if any (CI)
@@ -108,6 +110,10 @@ def upstream_expected(rules, ksi_id, ksi_class):
     indicator = upstream_indicator(rules, ksi_id)
     if indicator is None:
         raise SyncError(f"{ksi_id} not found upstream (renamed or retired?)")
+    classes = indicator.get("varies_by_class", {})
+    if classes and str(ksi_class or "").lower() not in classes:
+        defined = ", ".join(sorted(c.upper() for c in classes))
+        raise SyncError(f"{ksi_id} class {ksi_class!r} is not defined upstream (upstream classes: {defined})")
     if "statement" in indicator:
         statement = indicator["statement"]
     else:

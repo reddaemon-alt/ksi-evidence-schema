@@ -29,8 +29,8 @@
     },
     "class": {
       "type": "string",
-      "description": "FedRAMP 20x authorization class the record is evaluated against. CR26 defines 20x Class A, B and C.",
-      "enum": ["A", "B", "C"]
+      "description": "FedRAMP 20x authorization class the record is evaluated against. CR26 defines 20x Class A, B, C and D (FedRAMP/rules varies_by_class).",
+      "enum": ["A", "B", "C", "D"]
     },
     "evidence_type": {
       "type": "string",

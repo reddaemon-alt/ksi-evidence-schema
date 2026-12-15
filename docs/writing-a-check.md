@@ -78,7 +78,7 @@ ksi_id: KSI-XXX-YYY
 # The KSI statement copied verbatim from fedramp.gov. Do not paraphrase.
 statement: ""
 
-# 20x class this check is evaluated against: A, B, or C.
+# 20x class this check is evaluated against: A, B, C, or D.
 class: B
 
 # Accountable team or role. Never a person's name.
